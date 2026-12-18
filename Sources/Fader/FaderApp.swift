@@ -1,0 +1,57 @@
+import AppKit
+import SwiftUI
+
+@main
+enum Main {
+    /// `Fader --snapshot out.png [--dark]` draws the menu with sample data and exits.
+    /// It is how the screenshots in the README are made.
+    @MainActor
+    static func main() {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
+            let ok = Snapshot.render(to: URL(fileURLWithPath: args[i + 1]), dark: args.contains("--dark"))
+            exit(ok ? 0 : 1)
+        }
+        FaderApp.main()
+    }
+}
+
+struct FaderApp: App {
+    @StateObject private var model = MixerModel()
+
+    var body: some Scene {
+        MenuBarExtra {
+            MixerView(model: model)
+        } label: {
+            Image(systemName: "slider.vertical.3")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+enum Snapshot {
+    @MainActor
+    static func render(to url: URL, dark: Bool) -> Bool {
+        let scheme: ColorScheme = dark ? .dark : .light
+        let background = dark ? Color(red: 0.13, green: 0.13, blue: 0.15) : Color(red: 0.97, green: 0.96, blue: 0.95)
+        let view = MixerView(model: MixerModel(preview: ()))
+            .background(background)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .padding(1)
+            .environment(\.colorScheme, scheme)
+
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        renderer.isOpaque = false
+        guard let image = renderer.nsImage,
+              let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        else { return false }
+        do {
+            try png.write(to: url)
+            return true
+        } catch {
+            return false
+        }
+    }
+}
