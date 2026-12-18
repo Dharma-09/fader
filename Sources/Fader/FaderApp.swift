@@ -8,6 +8,12 @@ enum Main {
     @MainActor
     static func main() {
         let args = CommandLine.arguments
+        if let demo = Showcase.demoRequest {
+            let model = MixerModel(preview: ())
+            Showcase.record(path: demo.path, dark: demo.dark, duration: 15, step: { FaderDemo.step(model, at: $0) }) {
+                MixerView(model: model)
+            }
+        }
         if let shot = Showcase.request {
             Showcase.run(path: shot.path, dark: shot.dark) {
                 MixerView(model: MixerModel(preview: ()))

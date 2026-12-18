@@ -32,6 +32,9 @@ jobs:
           mkdir -p shots
           dist/Fader.app/Contents/MacOS/Fader --showcase shots/fader-light.png
           dist/Fader.app/Contents/MacOS/Fader --showcase shots/fader-dark.png --dark
+      - name: Demo video
+        # The app plays a scripted demo of its real menu and records the window.
+        run: dist/Fader.app/Contents/MacOS/Fader --demo shots/fader-demo.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: Fader
@@ -39,7 +42,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: shots/*.png
+          path: shots/*
       - name: Publish release
         # Bump VERSION on main to release: the tag and release are created here.
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -50,5 +53,5 @@ jobs:
           if gh release view "v$v" >/dev/null 2>&1; then
             echo "v$v is already released"
           else
-            gh release create "v$v" dist/*.dmg --target "$GITHUB_SHA" --title "Fader $v" --generate-notes
+            gh release create "v$v" dist/*.dmg shots/fader-demo.mp4 --target "$GITHUB_SHA" --title "Fader $v" --generate-notes
           fi
