@@ -29,12 +29,6 @@ Fader only steps in for apps you change. An app left at 100%, unmuted and with a
 
 ## Install
 
-**Homebrew**
-
-```sh
-brew install --cask dharma-09/studionine/fader
-```
-
 **Download:** get the `.dmg` from the [latest release](https://github.com/Dharma-09/fader/releases/latest) and drag Fader to Applications.
 
 Fader isn't notarized yet, so the first time, right-click Fader in Applications and choose **Open**.
