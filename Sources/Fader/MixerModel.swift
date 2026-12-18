@@ -4,7 +4,11 @@ import FaderCore
 import ServiceManagement
 import SwiftUI
 
-/// Everything the menu shows, refreshed once a second.
+/// Everything the menu shows.
+///
+/// To save battery it doesn't poll: Core Audio listeners and the players' own
+/// notifications say when to refresh. Only while the menu is open does it also
+/// check once a second, to move the track position along.
 final class MixerModel: ObservableObject {
     struct AppRow: Identifiable {
         let id: String // bundle id of the app the sound belongs to
@@ -34,8 +38,11 @@ final class MixerModel: ObservableObject {
     private var store: MixStore
     private var taps: [String: TapSession] = [:]
     private var lastHeard: [String: Date] = [:]
-    private var timer: Timer?
-    private var tick = 0
+    private let listeners = AudioListeners()
+    private var refreshPending = false
+    private var expiryTimer: Timer?
+    private var openTimer: Timer?
+    private var menuOpen = false
     private let defaults = UserDefaults.standard
     private static let storeKey = "mixes"
 
@@ -44,9 +51,10 @@ final class MixerModel: ObservableObject {
         store = MixStore.decode(UserDefaults.standard.data(forKey: Self.storeKey))
         launchAtLogin = SMAppService.mainApp.status == .enabled
         permission = Self.map(AudioCapturePermission.status)
+        listeners.onChange = { [weak self] in self?.scheduleRefresh() }
+        listeners.watchSystem()
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
-        RunLoop.main.add(timer!, forMode: .common)
+        watchPlayers()
     }
 
     /// Sample data for screenshots (`Fader --snapshot`). Touches no audio.
@@ -87,11 +95,21 @@ final class MixerModel: ObservableObject {
 
     // MARK: - Refresh
 
+    /// Several Core Audio changes often arrive together; refresh once for all of them.
+    private func scheduleRefresh() {
+        guard !refreshPending else { return }
+        refreshPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.refreshPending = false
+            self?.refresh()
+        }
+    }
+
     func refresh() {
         guard !isPreview else { return }
-        tick += 1
 
         let device = Audio.defaultOutput
+        listeners.watch(device: device)
         if device != currentDevice { currentDevice = device }
         let list = Audio.outputDevices()
         if list != devices { devices = list }
@@ -105,7 +123,6 @@ final class MixerModel: ObservableObject {
 
         refreshApps()
         syncTaps()
-        if tick % 2 == 1 { nowPlaying = NowPlaying.current() }
     }
 
     private func refreshApps() {
@@ -113,8 +130,12 @@ final class MixerModel: ObservableObject {
         let runningIDs = running.compactMap(\.bundleIdentifier)
         let now = Date()
 
+        let processes = Audio.processes()
+        listeners.watch(processes: processes.map(\.object))
+        let wasPlaying = Set(apps.filter(\.isPlaying).map(\.id))
+
         var grouped: [String: (objects: [AudioObjectID], playing: Bool)] = [:]
-        for process in Audio.processes() where !process.bundleID.isEmpty {
+        for process in processes where !process.bundleID.isEmpty {
             let owner = AppMatcher.owner(of: process.bundleID, among: runningIDs)
             var entry = grouped[owner] ?? ([], false)
             entry.objects.append(process.object)
@@ -122,6 +143,8 @@ final class MixerModel: ObservableObject {
             grouped[owner] = entry
             if process.isPlaying { lastHeard[owner] = now }
         }
+        // An app that just went quiet stays listed for a little while.
+        for owner in wasPlaying where grouped[owner]?.playing != true { lastHeard[owner] = now }
 
         // Show apps playing now, heard in the last 20 seconds, or set to something other than the default.
         var rows: [AppRow] = []
@@ -140,6 +163,77 @@ final class MixerModel: ObservableObject {
         let changed = rows.map { "\($0.id)|\($0.isPlaying)|\($0.processObjects)|\($0.mix.volume)|\($0.mix.muted)" }
             != apps.map { "\($0.id)|\($0.isPlaying)|\($0.processObjects)|\($0.mix.volume)|\($0.mix.muted)" }
         if changed { apps = rows }
+        scheduleExpiry(now: now)
+    }
+
+    /// Wakes once when the next quiet app should drop off the list.
+    private func scheduleExpiry(now: Date) {
+        expiryTimer?.invalidate()
+        expiryTimer = nil
+        let next = apps.filter { !$0.isPlaying && !$0.mix.needsProcessing }
+            .compactMap { lastHeard[$0.id]?.addingTimeInterval(20.5) }
+            .filter { $0 > now }
+            .min()
+        guard let next else { return }
+        let timer = Timer(fire: next, interval: 0, repeats: false) { [weak self] _ in self?.refresh() }
+        timer.tolerance = 2
+        RunLoop.main.add(timer, forMode: .common)
+        expiryTimer = timer
+    }
+
+    // MARK: - Menu open and players
+
+    /// While the menu is open, refresh every second (with slack, so macOS can group
+    /// wake-ups) and move the track position along. Closed, nothing runs.
+    func menuOpened() {
+        guard !isPreview, !menuOpen else { return }
+        menuOpen = true
+        refresh()
+        refreshNowPlaying()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.openTick() }
+        timer.tolerance = 0.25
+        RunLoop.main.add(timer, forMode: .common)
+        openTimer = timer
+    }
+
+    func menuClosed() {
+        menuOpen = false
+        openTimer?.invalidate()
+        openTimer = nil
+    }
+
+    private func openTick() {
+        refresh()
+        if var track = nowPlaying, track.isPlaying, track.duration > 0 {
+            track.position = min(track.position + 1, track.duration)
+            nowPlaying = track
+        }
+    }
+
+    /// Music and Spotify announce every play, pause and track change, so Fader asks
+    /// them for details only then, never on a timer.
+    private func watchPlayers() {
+        let center = DistributedNotificationCenter.default()
+        for name in ["com.apple.Music.playerInfo", "com.spotify.client.PlaybackStateChanged"] {
+            center.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
+                self?.refreshNowPlaying()
+            }
+        }
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard let id = app?.bundleIdentifier, NowPlaying.Player(rawValue: id) != nil else { return }
+                // A player that just opened needs a moment before it answers.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self?.refreshNowPlaying() }
+            }
+        }
+        refreshNowPlaying()
+    }
+
+    private func refreshNowPlaying() {
+        guard !isPreview else { return }
+        nowPlaying = NowPlaying.current()
     }
 
     /// Taps exactly the apps whose sound Fader has to change.
@@ -224,7 +318,7 @@ final class MixerModel: ObservableObject {
     func player(_ command: NowPlaying.Command) {
         guard let track = nowPlaying, !isPreview else { return }
         NowPlaying.send(command, to: track.player)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.nowPlaying = NowPlaying.current() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.refreshNowPlaying() }
     }
 
     func seek(to fraction: Double) {

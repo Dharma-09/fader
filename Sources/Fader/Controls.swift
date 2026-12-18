@@ -104,7 +104,7 @@ struct IconButton: View {
                 .font(.system(size: size * 0.46, weight: .semibold))
                 .foregroundStyle(active ? AnyShapeStyle(Theme.accent2) : AnyShapeStyle(Color.secondary))
                 .frame(width: size, height: size)
-                .background(Circle().fill(active ? Theme.accent2.opacity(0.14) : Theme.card))
+                .glassCapsule(tint: active ? Theme.accent2 : nil)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

@@ -23,6 +23,9 @@ struct MixerView: View {
         }
         .padding(14)
         .frame(width: 340)
+        .glassGroup(spacing: 10)
+        .onAppear { model.menuOpened() }
+        .onDisappear { model.menuClosed() }
     }
 
     // MARK: - Header and devices
@@ -45,9 +48,9 @@ struct MixerView: View {
                         .rotationEffect(.degrees(model.showDevices ? 180 : 0))
                 }
                 .font(.system(size: 11, weight: .medium))
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .background(Capsule().fill(Theme.card))
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .glassCapsule()
                 .frame(maxWidth: 190, alignment: .trailing)
             }
             .buttonStyle(.plain)
@@ -76,7 +79,7 @@ struct MixerView: View {
             }
         }
         .padding(4)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .glassCard(cornerRadius: 14)
     }
 
     private var masterCard: some View {
@@ -93,7 +96,7 @@ struct MixerView: View {
                 .frame(width: 40, alignment: .trailing)
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .glassCard(cornerRadius: 16)
     }
 
     private var masterSymbol: String {
@@ -115,7 +118,7 @@ struct MixerView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.12)))
+        .glassCard(cornerRadius: 14, tint: .orange)
     }
 
     // MARK: - Apps
@@ -173,6 +176,14 @@ struct AppRowView: View {
     private var expanded: Bool { model.expandedEQ == app.id }
 
     var body: some View {
+        if expanded {
+            row.glassCard(cornerRadius: 16)
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
                 AppIcon(image: app.icon, size: 30)
@@ -204,7 +215,6 @@ struct AppRowView: View {
             if expanded { eqPanel }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 12).fill(expanded ? Theme.card : Color.clear))
     }
 
     private var eqPanel: some View {
@@ -272,7 +282,7 @@ struct NowPlayingCard: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.card))
+        .glassCard(cornerRadius: 16)
     }
 
     private var previewIcon: NSImage? {

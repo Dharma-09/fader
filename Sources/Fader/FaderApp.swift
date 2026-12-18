@@ -3,11 +3,16 @@ import SwiftUI
 
 @main
 enum Main {
-    /// `Fader --snapshot out.png [--dark]` draws the menu with sample data and exits.
-    /// It is how the screenshots in the README are made.
+    /// `--showcase out.png [--dark]` shows the menu in a window and saves a picture of it
+    /// (real Liquid Glass). `--snapshot out.png [--dark]` draws it offscreen instead.
     @MainActor
     static func main() {
         let args = CommandLine.arguments
+        if let shot = Showcase.request {
+            Showcase.run(path: shot.path, dark: shot.dark) {
+                MixerView(model: MixerModel(preview: ()))
+            }
+        }
         if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
             let ok = Snapshot.render(to: URL(fileURLWithPath: args[i + 1]), dark: args.contains("--dark"))
             exit(ok ? 0 : 1)

@@ -11,21 +11,27 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # macOS 26 with Xcode 26, so the app is built with Liquid Glass.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Use the newest Xcode
+        run: |
+          x="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
+          sw_vers; xcodebuild -version; swift --version
       - name: Test
         run: swift test
       - name: Build app
         run: ./scripts/build-app.sh
       - name: Screenshots
-        # The app draws its own menu with sample data, light and dark.
+        # The app shows its menu in a window and saves a picture of it, light and dark.
         run: |
           mkdir -p shots
-          dist/Fader.app/Contents/MacOS/Fader --snapshot shots/fader-light.png
-          dist/Fader.app/Contents/MacOS/Fader --snapshot shots/fader-dark.png --dark
+          dist/Fader.app/Contents/MacOS/Fader --showcase shots/fader-light.png
+          dist/Fader.app/Contents/MacOS/Fader --showcase shots/fader-dark.png --dark
       - uses: actions/upload-artifact@v4
         with:
           name: Fader
