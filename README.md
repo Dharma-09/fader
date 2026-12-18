@@ -11,6 +11,10 @@ Turn Safari down, boost a quiet call, mute Slack, give your music more bass, swi
 ![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-black)
 ![Free](https://img.shields.io/badge/price-free-brightgreen)
 
+<img src="docs/fader-ui.gif" width="360" alt="Fader turning Safari down, boosting Music with more bass, unmuting Podcasts and switching to the speakers">
+
+[▶ Download the demo video](https://github.com/Dharma-09/fader/raw/main/docs/fader-ui.mp4) (MP4)
+
 <img src="docs/fader-light.png" width="360" alt="Fader menu, light mode"> <img src="docs/fader-dark.png" width="360" alt="Fader menu, dark mode">
 
 </div>
@@ -24,6 +28,8 @@ Turn Safari down, boost a quiet call, mute Slack, give your music more bass, swi
 - **Mac volume.** The same volume your keyboard keys change, with mute.
 - **Music and Spotify controls.** See what's playing, play, pause, skip and scrub.
 - **Remembers your settings** for each app, and picks them up again next time the app plays.
+- **Liquid Glass** on macOS 26 Tahoe, and the classic look on earlier macOS.
+- **Light on battery.** Fader doesn't poll: Core Audio and the players tell it when something changes, so with the menu closed it sits idle.
 
 Fader only steps in for apps you change. An app left at 100%, unmuted and with a flat EQ plays straight to your speakers, untouched.
 
@@ -65,7 +71,7 @@ swift test                # the sound path's tests
 ./scripts/build-app.sh    # dist/Fader.app and dist/Fader-<version>.dmg
 ```
 
-`Fader --snapshot out.png [--dark]` draws the menu with sample data, which is how the screenshots above are made.
+`Fader --showcase out.png [--dark]` shows the menu with sample data in a window and saves a screenshot, and `Fader --demo out.mp4` records the demo video. CI runs both on a macOS 26 machine, which is where the pictures above come from.
 
 | Folder | What's in it |
 |---|---|
