@@ -37,6 +37,14 @@ struct FaderApp: App {
             Image(systemName: "slider.vertical.3")
         }
         .menuBarExtraStyle(.window)
+
+        Window("Fader Settings", id: "settings") {
+            SettingsView(model: model)
+                .frame(minWidth: 640, minHeight: 440)
+        }
+        .windowToolbarStyle(.unified)
+        .defaultSize(width: 680, height: 480)
+        .settingsLaunchSuppressed()
     }
 }
 
@@ -63,6 +71,17 @@ enum Snapshot {
             return true
         } catch {
             return false
+        }
+    }
+}
+
+extension Scene {
+    /// Fader lives in the menu bar: its Settings window opens only when asked for, not at launch.
+    func settingsLaunchSuppressed() -> some Scene {
+        if #available(macOS 15.0, *) {
+            return defaultLaunchBehavior(.suppressed)
+        } else {
+            return self
         }
     }
 }

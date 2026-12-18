@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MixerView: View {
     @ObservedObject var model: MixerModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -153,8 +154,13 @@ struct MixerView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            FaderSwitch(isOn: model.launchAtLogin) { model.setLaunchAtLogin(!model.launchAtLogin) }
-            Text("Open at login").font(.system(size: 11)).foregroundStyle(.secondary)
+            Button("Settings…") {
+                openWindow(id: "settings")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
             Spacer()
             Button { NSWorkspace.shared.open(URL(string: "https://getstudionine.com/?ref=fader")!) } label: {
                 Text("studio nine").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accent2)
