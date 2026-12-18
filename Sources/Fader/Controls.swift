@@ -9,11 +9,13 @@ enum Theme {
 }
 
 /// A slider drawn in SwiftUI. `mark` draws a notch (100% for volume, 0 dB for EQ) that
-/// the knob snaps to when it gets close.
+/// the knob snaps to when it gets close. The bar fills from `fillFrom`: the start for a
+/// volume, the middle for an EQ band.
 struct FaderSlider: View {
     @Binding var value: Double
     var range: ClosedRange<Double> = 0...1
     var mark: Double?
+    var fillFrom: Double?
     var dimmed = false
     var height: CGFloat = 18
     var onEditingEnded: (() -> Void)?
@@ -29,7 +31,7 @@ struct FaderSlider: View {
             let w = geo.size.width
             let knob: CGFloat = height - 2
             let x = CGFloat(fraction(value)) * (w - knob) + knob / 2
-            let from = mark.map { CGFloat(fraction($0)) * (w - knob) + knob / 2 } ?? knob / 2
+            let from = fillFrom.map { CGFloat(fraction($0)) * (w - knob) + knob / 2 } ?? 0
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.line).frame(height: 5)
                 Capsule()

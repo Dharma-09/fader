@@ -153,9 +153,10 @@ struct MixerView: View {
             FaderSwitch(isOn: model.launchAtLogin) { model.setLaunchAtLogin(!model.launchAtLogin) }
             Text("Open at login").font(.system(size: 11)).foregroundStyle(.secondary)
             Spacer()
-            Link(destination: URL(string: "https://getstudionine.com/?ref=fader")!) {
+            Button { NSWorkspace.shared.open(URL(string: "https://getstudionine.com/?ref=fader")!) } label: {
                 Text("studio nine").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accent2)
             }
+            .buttonStyle(.plain)
             .help("Fader is free. More Mac apps from studio nine.")
             Button("Quit") { NSApp.terminate(nil) }
                 .buttonStyle(.plain)
@@ -233,7 +234,7 @@ struct AppRowView: View {
                 var eq = app.mix.eq
                 eq[keyPath: key] = $0
                 model.setEQ(eq, for: app.id)
-            }), range: EQSettings.range, mark: 0, height: 14)
+            }), range: EQSettings.range, mark: 0, fillFrom: 0, height: 14)
             Text(String(format: "%+.0f dB", app.mix.eq[keyPath: key]))
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -275,8 +276,7 @@ struct NowPlayingCard: View {
     }
 
     private var previewIcon: NSImage? {
-        let path = "/System/Applications/Music.app"
-        return FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil
+        MixerModel.icon(at: "/System/Applications/Music.app")
     }
 
     private func control(_ symbol: String, _ command: NowPlaying.Command, _ size: CGFloat) -> some View {

@@ -54,7 +54,7 @@ final class MixerModel: ObservableObject {
         isPreview = true
         store = MixStore()
         permission = .granted
-        let icon = { (path: String) in FileManager.default.fileExists(atPath: path) ? NSWorkspace.shared.icon(forFile: path) : nil }
+        let icon = Self.icon(at:)
         apps = [
             AppRow(id: "com.apple.Music", name: "Music", icon: icon("/System/Applications/Music.app"),
                    processObjects: [], isPlaying: true, mix: AppMix(volume: 1.15, eq: EQSettings(bass: 4, mid: -1, treble: 2))),
@@ -77,6 +77,13 @@ final class MixerModel: ObservableObject {
     }
 
     var currentDeviceInfo: OutputDevice? { devices.first { $0.id == currentDevice } }
+
+    /// An app's icon for the screenshots. Resolves aliases (Safari is one on recent
+    /// macOS), so the icon has no shortcut arrow.
+    static func icon(at path: String) -> NSImage? {
+        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        return FileManager.default.fileExists(atPath: real) ? NSWorkspace.shared.icon(forFile: real) : nil
+    }
 
     // MARK: - Refresh
 
