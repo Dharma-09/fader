@@ -23,6 +23,7 @@ enum Main {
             let ok = Snapshot.render(to: URL(fileURLWithPath: args[i + 1]), dark: args.contains("--dark"))
             exit(ok ? 0 : 1)
         }
+        StudioNineUpdate.shared.start(name: "Fader")
         FaderApp.main()
     }
 }
