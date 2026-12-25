@@ -164,7 +164,7 @@ final class StudioNineUpdate: ObservableObject {
         let address = "https://github.com/\(Self.repo)/releases/download/\(cask)-v\(release.version)/\(stem)-\(release.version).dmg"
         Task {
             do {
-                try await Self.replace(Bundle.main.bundleURL, from: address, release: release, app: "\(name).app") { [weak self] line in self?.step = .working(line) }
+                try await Self.replace(Bundle.main.bundleURL, from: address, release: release, app: "\(name).app") { line in self.step = .working(line) }
                 step = .working("Restarting…")
                 Self.reopenAfterQuit()
                 NSApp.terminate(nil)
