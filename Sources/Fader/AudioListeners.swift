@@ -42,6 +42,7 @@ final class AudioListeners {
         }
         for object in now.subtracting(processes) {
             add(object, CA.address(kAudioProcessPropertyIsRunningOutput))
+            add(object, CA.address(kAudioProcessPropertyIsRunningInput))
         }
         processes = now
     }

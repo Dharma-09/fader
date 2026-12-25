@@ -126,6 +126,56 @@ final class ProcessorTests: XCTestCase {
     }
 }
 
+final class DuckingTests: XCTestCase {
+    func testOnlyARealCallCounts() {
+        XCTAssertTrue(CallApps.inCall(bundleID: "us.zoom.xos", isPlaying: true, usesMicrophone: true))
+        XCTAssertFalse(CallApps.inCall(bundleID: "com.tinyspeck.slackmacgap", isPlaying: true, usesMicrophone: false), "a ping")
+        XCTAssertFalse(CallApps.inCall(bundleID: "com.apple.Music", isPlaying: true, usesMicrophone: true))
+    }
+
+    func testGateWaitsOutGapsBetweenWords() {
+        var gate = SpeechGate()
+        XCTAssertFalse(gate.feed(level: 0.1, seconds: 0.02), "a click is not speech")
+        XCTAssertFalse(gate.feed(level: 0, seconds: 0.1))
+        for _ in 0..<10 { _ = gate.feed(level: 0.1, seconds: 0.01) }
+        XCTAssertTrue(gate.isSpeaking)
+        XCTAssertFalse(gate.feed(level: 0, seconds: 0.6))
+        XCTAssertTrue(gate.isSpeaking, "still between words")
+        XCTAssertFalse(gate.feed(level: 0.1, seconds: 0.05))
+        XCTAssertFalse(gate.feed(level: 0, seconds: 1.0))
+        XCTAssertTrue(gate.feed(level: 0, seconds: 0.5))
+        XCTAssertFalse(gate.isSpeaking)
+    }
+
+    func testFadeDropsFastAndRisesSlowly() {
+        var fade = DuckFade()
+        for _ in 0..<10 { fade.step(to: 0.3, seconds: 0.03) }
+        XCTAssertEqual(fade.gain, 0.3)
+        fade.step(to: 1, seconds: 0.3)
+        XCTAssertLessThan(fade.gain, 0.7)
+        for _ in 0..<5 { fade.step(to: 1, seconds: 0.3) }
+        XCTAssertEqual(fade.gain, 1)
+    }
+
+    func testDuckKeepsTheRestOfTheMix() {
+        let mix = AppMix(volume: 1.2, muted: false, eq: EQSettings(bass: 4))
+        XCTAssertEqual(mix.ducked(0.5).volume, 0.6, accuracy: 1e-9)
+        XCTAssertEqual(mix.ducked(0.5).eq, mix.eq)
+        XCTAssertEqual(mix.ducked(1), mix)
+    }
+
+    func testSettingsAndScenesSurviveSaving() throws {
+        let s = DuckSettings(enabled: true, level: 0.2)
+        XCTAssertEqual(DuckSettings.decode(s.encoded()), s)
+        XCTAssertEqual(DuckSettings.decode(nil), DuckSettings())
+        var store = MixStore()
+        store.set(AppMix(volume: 0.4), for: "com.apple.Music")
+        let scenes = [MixScene(name: "Work", mixes: store)]
+        XCTAssertEqual(MixScene.decode(try JSONEncoder().encode(scenes)), scenes)
+        XCTAssertEqual(MixScene.decode(Data("junk".utf8)), [])
+    }
+}
+
 final class MixTests: XCTestCase {
     func testNeedsProcessing() {
         XCTAssertFalse(AppMix.default.needsProcessing)
@@ -164,5 +214,22 @@ final class MixTests: XCTestCase {
         XCTAssertEqual(timeText(0), "0:00")
         XCTAssertEqual(timeText(.nan), "0:00")
         XCTAssertEqual(timeText(3_725), "1:02:05")
+    }
+
+    func testCleanVoiceIsSavedAndNeedsATap() throws {
+        var store = MixStore()
+        store.set(AppMix(cleanVoice: true), for: "us.zoom.xos")
+        let back = MixStore.decode(store.encoded()).mix(for: "us.zoom.xos")
+        XCTAssertTrue(back.cleanVoice)
+        XCTAssertTrue(back.needsProcessing)
+        XCTAssertTrue(back.ducked(0.3).cleanVoice)
+    }
+
+    func testMixesSavedBeforeVoiceCleanUpAreKept() {
+        let old = Data(#"{"apps":{"com.apple.Music":{"volume":0.5,"muted":false,"eq":{"bass":3,"mid":0,"treble":0}}}}"#.utf8)
+        let mix = MixStore.decode(old).mix(for: "com.apple.Music")
+        XCTAssertEqual(mix.volume, 0.5)
+        XCTAssertEqual(mix.eq.bass, 3)
+        XCTAssertFalse(mix.cleanVoice)
     }
 }

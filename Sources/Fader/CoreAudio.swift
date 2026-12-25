@@ -146,6 +146,8 @@ struct AudioProcess {
     let pid: pid_t
     let bundleID: String
     let isPlaying: Bool
+    /// Uses the microphone right now.
+    let isRecording: Bool
 }
 
 extension Audio {
@@ -157,7 +159,8 @@ extension Audio {
             guard pid > 0, pid != me else { return nil }
             let bundleID = CA.string(object, kAudioProcessPropertyBundleID) ?? ""
             let running: UInt32 = CA.value(object, kAudioProcessPropertyIsRunningOutput, default: 0)
-            return AudioProcess(object: object, pid: pid, bundleID: bundleID, isPlaying: running != 0)
+            let recording: UInt32 = CA.value(object, kAudioProcessPropertyIsRunningInput, default: 0)
+            return AudioProcess(object: object, pid: pid, bundleID: bundleID, isPlaying: running != 0, isRecording: recording != 0)
         }
     }
 }

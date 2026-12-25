@@ -23,7 +23,10 @@ Turn Safari down, boost a quiet call, mute Slack, give your music more bass, swi
 
 - **Volume per app, 0–200%.** Every app that is making sound gets its own slider. Past 100% it boosts, with a soft limiter so it never crackles.
 - **Mute any app** with one click, without touching the others.
-- **EQ per app.** Bass, mid and treble, ±12 dB each, so your music can have more low end while a podcast stays clear.
+- **EQ per app.** Bass, mid and treble, ±12 dB each, so your music can have more low end while a podcast stays clear. Six presets to start from.
+- **Clean up voices.** Per app, removes the fan, typing and street noise behind the people you listen to in a call. It uses macOS's own sound isolation, stays on your Mac, and adds under a tenth of a second of delay.
+- **Auto duck.** While someone speaks in a call, your music drops, then rises again. Off until you turn it on.
+- **Scenes.** Save the whole mix and bring it back in one click.
 - **Switch output.** Speakers, AirPods, a display or AirPlay, from the top of the menu.
 - **Mac volume.** The same volume your keyboard keys change, with mute.
 - **Music and Spotify controls.** See what's playing, play, pause, skip and scrub.

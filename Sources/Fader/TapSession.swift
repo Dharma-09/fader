@@ -4,8 +4,8 @@ import FaderCore
 import Foundation
 import os
 
-/// Takes one app's sound away from the speakers, runs it through Fader's volume and
-/// EQ, and plays the result on the output device.
+/// Takes one app's sound away from the speakers, runs it through voice clean-up (if on),
+/// Fader's volume and EQ, and plays the result on the output device.
 ///
 /// A Core Audio process tap (macOS 14.2) captures the app and mutes its original
 /// output. A private aggregate device pairs that tap with the real output device, and
@@ -27,6 +27,10 @@ final class TapSession {
     let bundleID: String
     let processObjects: [AudioObjectID]
     let outputUID: String
+    /// Voice clean-up is set up with the tap; turning it on or off takes a new tap.
+    let cleansVoice: Bool
+    /// Clean-up was asked for but this Mac or this output can't do it, so the sound plays as it is.
+    private(set) var cleanUpFailed = false
 
     private var tapID = AudioObjectID.unknown
     private var aggregateID = AudioObjectID.unknown
@@ -39,6 +43,7 @@ final class TapSession {
         self.bundleID = bundleID
         self.processObjects = processObjects
         self.outputUID = outputUID
+        cleansVoice = mix.cleanVoice
         do { try start(mix: mix) } catch { stop(); throw error }
     }
 
@@ -82,6 +87,8 @@ final class TapSession {
         sampleRate = CA.value(device, kAudioDevicePropertyNominalSampleRate, default: Float64(48_000))
         let processor = StripProcessor(.init(mix: mix, sampleRate: sampleRate))
         let mailbox = self.mailbox
+        let isolator = mix.cleanVoice ? VoiceIsolator(sampleRate: sampleRate) : nil
+        cleanUpFailed = mix.cleanVoice && isolator == nil
 
         err = AudioDeviceCreateIOProcIDWithBlock(&procID, device, queue) { _, inInput, _, outOutput, _ in
             if let params = mailbox.take() { processor.apply(params) }
@@ -95,6 +102,10 @@ final class TapSession {
                 inData = UnsafePointer(data.assumingMemoryBound(to: Float.self))
                 inChannels = Int(first.mNumberChannels)
                 inFrames = Int(first.mDataByteSize) / (MemoryLayout<Float>.size * inChannels)
+                if let isolator, let raw = inData, let clean = isolator.clean(raw, channels: inChannels, frames: inFrames) {
+                    inData = clean
+                    inChannels = VoiceIsolator.channels
+                }
             }
 
             for index in 0..<output.count {

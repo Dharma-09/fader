@@ -33,6 +33,20 @@ final class MixerModel: ObservableObject {
     @Published private(set) var problem: String?
     @Published var expandedEQ: String?
     @Published var showDevices = false
+    @Published var duck = DuckSettings() {
+        didSet {
+            guard duck != oldValue, !isPreview else { return }
+            defaults.set(duck.encoded(), forKey: Self.duckKey)
+            if duck.enabled, permission != .granted { askForPermission() }
+            syncTaps()
+            startFade()
+        }
+    }
+    /// Someone is speaking in a call, so the other apps are lowered.
+    @Published private(set) var isDucking = false
+    /// The app the call is in, or nil.
+    @Published private(set) var callApp: String?
+    @Published private(set) var scenes: [MixScene] = []
 
     let isPreview: Bool
     private var store: MixStore
@@ -43,12 +57,21 @@ final class MixerModel: ObservableObject {
     private var expiryTimer: Timer?
     private var openTimer: Timer?
     private var menuOpen = false
+    private var callID: String?
+    private var callObjects: [AudioObjectID] = []
+    private var meter: CallMeter?
+    private var fade = DuckFade()
+    private var fadeTimer: Timer?
     private let defaults = UserDefaults.standard
     private static let storeKey = "mixes"
+    private static let duckKey = "duck"
+    private static let scenesKey = "scenes"
 
     init() {
         isPreview = false
         store = MixStore.decode(UserDefaults.standard.data(forKey: Self.storeKey))
+        duck = DuckSettings.decode(UserDefaults.standard.data(forKey: Self.duckKey))
+        scenes = MixScene.decode(UserDefaults.standard.data(forKey: Self.scenesKey))
         launchAtLogin = SMAppService.mainApp.status == .enabled
         permission = Self.map(AudioCapturePermission.status)
         listeners.onChange = { [weak self] in self?.scheduleRefresh() }
@@ -134,15 +157,23 @@ final class MixerModel: ObservableObject {
         listeners.watch(processes: processes.map(\.object))
         let wasPlaying = Set(apps.filter(\.isPlaying).map(\.id))
 
-        var grouped: [String: (objects: [AudioObjectID], playing: Bool)] = [:]
+        var grouped: [String: (objects: [AudioObjectID], playing: Bool, recording: Bool)] = [:]
         for process in processes where !process.bundleID.isEmpty {
             let owner = AppMatcher.owner(of: process.bundleID, among: runningIDs)
-            var entry = grouped[owner] ?? ([], false)
+            var entry = grouped[owner] ?? ([], false, false)
             entry.objects.append(process.object)
             entry.playing = entry.playing || process.isPlaying
+            entry.recording = entry.recording || process.isRecording
             grouped[owner] = entry
             if process.isPlaying { lastHeard[owner] = now }
         }
+        let call = grouped.filter { CallApps.inCall(bundleID: $0.key, isPlaying: $0.value.playing, usesMicrophone: $0.value.recording) }
+            .min { $0.key < $1.key }
+        callID = call?.key
+        callObjects = call?.value.objects.sorted() ?? []
+        let callName = callID.flatMap { id in running.first { $0.bundleIdentifier == id }?.localizedName }
+        if callName != callApp { callApp = callName }
+
         // An app that just went quiet stays listed for a little while.
         for owner in wasPlaying where grouped[owner]?.playing != true { lastHeard[owner] = now }
 
@@ -160,8 +191,8 @@ final class MixerModel: ObservableObject {
         }
         rows.sort { ($0.isPlaying ? 0 : 1, $0.name.lowercased()) < ($1.isPlaying ? 0 : 1, $1.name.lowercased()) }
 
-        let changed = rows.map { "\($0.id)|\($0.isPlaying)|\($0.processObjects)|\($0.mix.volume)|\($0.mix.muted)" }
-            != apps.map { "\($0.id)|\($0.isPlaying)|\($0.processObjects)|\($0.mix.volume)|\($0.mix.muted)" }
+        let changed = rows.map { "\($0.id)|\($0.isPlaying)|\($0.processObjects)|\($0.mix.volume)|\($0.mix.muted)|\($0.mix.cleanVoice)" }
+            != apps.map { "\($0.id)|\($0.isPlaying)|\($0.processObjects)|\($0.mix.volume)|\($0.mix.muted)|\($0.mix.cleanVoice)" }
         if changed { apps = rows }
         scheduleExpiry(now: now)
     }
@@ -240,21 +271,111 @@ final class MixerModel: ObservableObject {
     private func syncTaps() {
         guard permission == .granted, let outputUID = Audio.uid(of: currentDevice) else {
             taps.removeAll()
+            meter = nil
+            setDucking(false)
             return
         }
-        let wanted = Dictionary(uniqueKeysWithValues: apps.filter { $0.mix.needsProcessing && !$0.processObjects.isEmpty }.map { ($0.id, $0) })
+        syncMeter(outputUID: outputUID)
+        let wanted = Dictionary(uniqueKeysWithValues: apps.filter { needsTap($0) && !$0.processObjects.isEmpty }.map { ($0.id, $0) })
 
         for id in taps.keys where wanted[id] == nil { taps[id] = nil }
         for (id, row) in wanted {
-            if let tap = taps[id], tap.processObjects == row.processObjects, tap.outputUID == outputUID { continue }
+            if let tap = taps[id], tap.processObjects == row.processObjects, tap.outputUID == outputUID,
+               tap.cleansVoice == row.mix.cleanVoice { continue }
             taps[id] = nil
             do {
-                taps[id] = try TapSession(bundleID: id, processObjects: row.processObjects, outputUID: outputUID, mix: row.mix)
-                problem = nil
+                taps[id] = try TapSession(bundleID: id, processObjects: row.processObjects, outputUID: outputUID, mix: heard(row))
+                problem = taps[id]?.cleanUpFailed == true ? "\(row.name): voice clean-up doesn't work with this output." : nil
             } catch {
                 problem = "\(row.name): \(error)"
             }
         }
+    }
+
+    // MARK: - Auto duck
+
+    /// During a call the playing apps are tapped from the start, so the volume can glide
+    /// down the moment someone speaks, with no gap in the sound.
+    private func needsTap(_ row: AppRow) -> Bool {
+        row.mix.needsProcessing || (meter != nil && row.id != callID && row.isPlaying)
+    }
+
+    /// What the app sounds like right now: its own mix, lowered while someone speaks.
+    private func heard(_ row: AppRow) -> AppMix {
+        row.id == callID ? row.mix : row.mix.ducked(fade.gain)
+    }
+
+    private func syncMeter(outputUID: String) {
+        guard duck.enabled, callID != nil, !callObjects.isEmpty else {
+            meter = nil
+            setDucking(false)
+            return
+        }
+        if let meter, meter.processObjects == callObjects, meter.outputUID == outputUID { return }
+        meter = nil
+        setDucking(false)
+        meter = CallMeter(processObjects: callObjects, outputUID: outputUID) { [weak self] speaking in
+            guard let self, self.meter != nil else { return }
+            self.setDucking(speaking)
+        }
+    }
+
+    private func setDucking(_ on: Bool) {
+        guard on != isDucking else { return }
+        isDucking = on
+        startFade()
+    }
+
+    private func startFade() {
+        guard fadeTimer == nil, fade.gain != duckTarget else { return }
+        let step = 0.03
+        let timer = Timer(timeInterval: step, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            self.fade.step(to: self.duckTarget, seconds: step)
+            for row in self.apps { self.taps[row.id]?.update(self.heard(row)) }
+            if self.fade.gain == self.duckTarget {
+                timer.invalidate()
+                self.fadeTimer = nil
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        fadeTimer = timer
+    }
+
+    private var duckTarget: Double { isDucking ? duck.level : 1 }
+
+    // MARK: - Scenes
+
+    func saveScene(named name: String) {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        if let i = scenes.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            scenes[i].mixes = store
+        } else {
+            scenes.append(MixScene(name: name, mixes: store))
+        }
+        saveScenes()
+    }
+
+    func removeScene(_ scene: MixScene) {
+        scenes.removeAll { $0.id == scene.id }
+        saveScenes()
+    }
+
+    /// Every app takes the volume, mute and EQ it had when the scene was saved.
+    func apply(_ scene: MixScene) {
+        store = scene.mixes
+        defaults.set(store.encoded(), forKey: Self.storeKey)
+        for i in apps.indices {
+            apps[i].mix = store.mix(for: apps[i].id)
+            taps[apps[i].id]?.update(heard(apps[i]))
+        }
+        refresh()
+    }
+
+    private func saveScenes() {
+        guard !isPreview else { return }
+        defaults.set(try? JSONEncoder().encode(scenes), forKey: Self.scenesKey)
     }
 
     // MARK: - Actions
@@ -262,6 +383,8 @@ final class MixerModel: ObservableObject {
     func setVolume(_ volume: Double, for id: String) { change(id) { $0.volume = min(max(volume, 0), Gain.maxVolume) } }
     func toggleMute(_ id: String) { change(id) { $0.muted.toggle() } }
     func setEQ(_ eq: EQSettings, for id: String) { change(id) { $0.eq = eq } }
+    /// Removes the noise behind the voices in an app's sound.
+    func toggleCleanVoice(_ id: String) { change(id) { $0.cleanVoice.toggle() } }
     func reset(_ id: String) { change(id) { $0 = .default } }
 
     private func change(_ id: String, _ edit: (inout AppMix) -> Void) {
@@ -274,8 +397,8 @@ final class MixerModel: ObservableObject {
         store.set(mix, for: id)
         defaults.set(store.encoded(), forKey: Self.storeKey)
 
-        if let tap = taps[id], mix.needsProcessing {
-            tap.update(mix)
+        if let tap = taps[id], needsTap(apps[index]), tap.cleansVoice == mix.cleanVoice {
+            tap.update(heard(apps[index]))
         } else if mix.needsProcessing, permission != .granted {
             askForPermission()
         } else {
