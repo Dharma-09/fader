@@ -165,6 +165,7 @@ struct SettingsView: View {
         Form {
             Section {
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
+                StudioNineUpdateRows()
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Fader is free and open source, from studio nine.")
