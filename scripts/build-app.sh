@@ -16,6 +16,12 @@ sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist >
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "dist/$APP.app/Contents/Resources/" || true
 
 # Ad-hoc signature, so macOS can remember the audio and automation permissions. Set SIGN_ID to sign with a Developer ID.
+# Stamp the binary with the macOS 26 SDK. swift build stamps the oldest macOS the app runs on, and macOS then draws the
+# old, smaller close, minimise and zoom buttons. The oldest macOS it runs on stays as it was.
+EXE_PATH="dist/$APP.app/Contents/MacOS/$APP"
+MIN_OS="$(vtool -show-build "$EXE_PATH" | awk '/minos/ && !n++ { print $2 }')"
+vtool -set-build-version macos "$MIN_OS" 26.0 -replace -output "$EXE_PATH.stamped" "$EXE_PATH" 2>/dev/null
+chmod +x "$EXE_PATH.stamped"; mv "$EXE_PATH.stamped" "$EXE_PATH"
 codesign --force --deep --options runtime --entitlements Resources/Fader.entitlements --sign "${SIGN_ID:--}" "dist/$APP.app"
 
 hdiutil create -volname "$APP" -srcfolder "dist/$APP.app" -ov -format UDZO "dist/$APP-$VERSION.dmg" >/dev/null
