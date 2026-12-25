@@ -35,18 +35,29 @@ public struct AppMix: Codable, Equatable {
     public var volume: Double
     public var muted: Bool
     public var eq: EQSettings
+    /// Keep the voices and drop the noise behind them.
+    public var cleanVoice: Bool
 
     public static let `default` = AppMix()
 
-    public init(volume: Double = 1, muted: Bool = false, eq: EQSettings = .flat) {
+    public init(volume: Double = 1, muted: Bool = false, eq: EQSettings = .flat, cleanVoice: Bool = false) {
         self.volume = min(max(volume, 0), Gain.maxVolume)
         self.muted = muted
         self.eq = eq
+        self.cleanVoice = cleanVoice
+    }
+
+    /// Mixes saved before a setting existed keep the rest.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(volume: try c.decode(Double.self, forKey: .volume), muted: try c.decode(Bool.self, forKey: .muted),
+                  eq: try c.decode(EQSettings.self, forKey: .eq),
+                  cleanVoice: try c.decodeIfPresent(Bool.self, forKey: .cleanVoice) ?? false)
     }
 
     /// An app left at 100%, unmuted and flat plays straight to the speakers: Fader
     /// only taps the apps it has to change.
-    public var needsProcessing: Bool { muted || abs(volume - 1) > 0.005 || !eq.isFlat }
+    public var needsProcessing: Bool { muted || abs(volume - 1) > 0.005 || !eq.isFlat || cleanVoice }
 
     /// The gain the audio thread applies.
     public var amplitude: Float { muted ? 0 : Float(Gain.amplitude(volume: volume)) }

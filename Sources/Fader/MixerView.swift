@@ -13,6 +13,7 @@ struct MixerView: View {
             if let track = model.nowPlaying { NowPlayingCard(model: model, track: track) }
             if model.permission == .denied { permissionBanner }
             appsSection
+            duckRow
             if let problem = model.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 11))
@@ -150,6 +151,31 @@ struct MixerView: View {
         }
     }
 
+    // MARK: - Auto duck
+
+    private var duckRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: model.isDucking ? "waveform" : "person.wave.2")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(model.isDucking ? AnyShapeStyle(Theme.accent2) : AnyShapeStyle(Color.secondary))
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Auto duck").font(.system(size: 12, weight: .medium))
+                Text(duckText).font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            FaderSwitch(isOn: model.duck.enabled) { model.duck.enabled.toggle() }
+        }
+        .padding(.horizontal, 8)
+        .help("Lowers your other apps while someone speaks in a call")
+    }
+
+    private var duckText: String {
+        guard model.duck.enabled else { return "Lower other apps when a call speaks" }
+        if model.isDucking { return "Someone is speaking" }
+        return model.callApp.map { "Listening to \($0)" } ?? "Waits for a call"
+    }
+
     // MARK: - Footer
 
     private var footer: some View {
@@ -161,6 +187,14 @@ struct MixerView: View {
             .buttonStyle(.plain)
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
+            if !model.scenes.isEmpty {
+                Menu("Scenes") {
+                    ForEach(model.scenes) { scene in Button(scene.name) { model.apply(scene) } }
+                }
+                .menuStyle(.borderlessButton)
+                .font(.system(size: 11))
+                .fixedSize()
+            }
             Spacer()
             Button { NSWorkspace.shared.open(URL(string: "https://getstudionine.com/?ref=fader")!) } label: {
                 Text("studio nine").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accent2)
@@ -214,7 +248,8 @@ struct AppRowView: View {
                 }
                 IconButton(symbol: app.mix.muted ? "speaker.slash.fill" : "speaker.wave.2.fill", size: 24,
                            active: app.mix.muted, help: app.mix.muted ? "Unmute" : "Mute") { model.toggleMute(app.id) }
-                IconButton(symbol: "slider.horizontal.3", size: 24, active: expanded || !app.mix.eq.isFlat, help: "Equalizer") {
+                IconButton(symbol: "slider.horizontal.3", size: 24, active: expanded || !app.mix.eq.isFlat || app.mix.cleanVoice,
+                           help: "Equalizer and voice clean-up") {
                     withAnimation(.easeOut(duration: 0.15)) { model.expandedEQ = expanded ? nil : app.id }
                 }
             }
@@ -225,9 +260,30 @@ struct AppRowView: View {
 
     private var eqPanel: some View {
         VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Clean up voices").font(.system(size: 11, weight: .medium))
+                    Text("Removes fans, typing and street noise. Music sounds wrong with it.")
+                        .font(.system(size: 10)).foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                FaderSwitch(isOn: app.mix.cleanVoice) { model.toggleCleanVoice(app.id) }
+            }
+            .padding(.bottom, 2)
             band("Bass", \.bass)
             band("Mid", \.mid)
             band("Treble", \.treble)
+            HStack(spacing: 4) {
+                Text("Preset").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
+                Menu(EQPreset.allCases.first { $0.eq == app.mix.eq }?.title ?? "Custom") {
+                    ForEach(EQPreset.allCases) { p in Button(p.title) { model.setEQ(p.eq, for: app.id) } }
+                }
+                .menuStyle(.borderlessButton)
+                .font(.system(size: 11))
+                .fixedSize()
+                Spacer()
+            }
             HStack {
                 Text("Volume above 100% is boosted, with a limiter so it never crackles.")
                     .font(.system(size: 10)).foregroundStyle(.tertiary)

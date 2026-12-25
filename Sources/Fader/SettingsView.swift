@@ -2,12 +2,14 @@ import FaderCore
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, permission, about
+    case general, calls, scenes, permission, about
     var id: Self { self }
 
     var title: String {
         switch self {
         case .general: "General"
+        case .calls: "Calls"
+        case .scenes: "Scenes"
         case .permission: "Permission"
         case .about: "About"
         }
@@ -16,6 +18,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: "gearshape"
+        case .calls: "person.wave.2"
+        case .scenes: "square.stack"
         case .permission: "hand.raised"
         case .about: "info.circle"
         }
@@ -24,6 +28,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: .gray
+        case .calls: .green
+        case .scenes: .orange
         case .permission: .blue
         case .about: Theme.accent2
         }
@@ -35,6 +41,7 @@ struct SettingsView: View {
     @ObservedObject var model: MixerModel
     @State private var pane: SettingsPane = .general
     @State private var search = ""
+    @State private var sceneName = ""
 
     private var panes: [SettingsPane] {
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -61,6 +68,8 @@ struct SettingsView: View {
             Group {
                 switch pane {
                 case .general: general
+                case .calls: calls
+                case .scenes: scenes
                 case .permission: permission
                 case .about: about
                 }
@@ -92,6 +101,42 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private var calls: some View {
+        Form {
+            Section {
+                Toggle("Auto duck", isOn: $model.duck.enabled)
+                Slider(value: $model.duck.level, in: DuckSettings.levelRange) {
+                    Text("Other apps drop to \(Int((model.duck.level * 100).rounded()))%")
+                }
+                .disabled(!model.duck.enabled)
+            } footer: {
+                Text("While someone speaks in a call, your music and other apps get quieter, then rise again. It works with FaceTime, Zoom, Teams, Slack, Discord, WhatsApp and meetings in a browser. Fader only measures how loud the call is.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var scenes: some View {
+        Form {
+            Section {
+                ForEach(model.scenes) { scene in
+                    LabeledContent(scene.name) {
+                        Button("Use") { model.apply(scene) }
+                        Button("Delete", role: .destructive) { model.removeScene(scene) }
+                    }
+                }
+                HStack {
+                    TextField("New scene", text: $sceneName, prompt: Text("Work, Movie night…"))
+                    Button("Save") { model.saveScene(named: sceneName); sceneName = "" }
+                        .disabled(sceneName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text("A scene keeps every app's volume, mute and EQ as they are now. Bring it back here or from the menu. Saving under the same name replaces it.")
+                    .foregroundStyle(.secondary)
             }
         }
     }
