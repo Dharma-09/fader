@@ -170,6 +170,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Fader is free and open source, from studio nine.")
                         .foregroundStyle(.secondary)
+                    Link("How Fader works →", destination: URL(string: "https://getstudionine.com/fader")!)
                     Link("Get studio nine: more small Mac apps →", destination: URL(string: "https://getstudionine.com/?ref=fader")!)
                 }
             }
