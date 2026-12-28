@@ -47,10 +47,32 @@ final class StudioNineUpdate: ObservableObject {
 
     nonisolated static var installed: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
+    /// True when this start follows an update, whoever installed it (this file, the launcher or Homebrew): then the app
+    /// opens no window, so it goes back to how it was. macOS reports such a restart like one by the person, so the
+    /// signs are the app's own files, put here in the last two minutes, and a version other than the last one that ran.
+    /// Read first in start(name:), which then notes the version.
+    nonisolated static let justUpdated: Bool = {
+        var info = stat()
+        guard Bundle.main.bundleURL.pathExtension == "app",
+              stat(Bundle.main.bundlePath + "/Contents/Info.plist", &info) == 0 else { return false }
+        let defaults = UserDefaults.standard
+        return followsUpdate(installedAgo: Date().timeIntervalSince1970 - Double(info.st_ctimespec.tv_sec), version: installed,
+                             lastRun: defaults.string(forKey: "studioNineLastVersion"),
+                             ranBefore: defaults.double(forKey: "studioNineUpdateChecked") > 0)
+    }()
+
+    /// `ranBefore`: versions from before the last version was noted left only the time of their update check.
+    nonisolated static func followsUpdate(installedAgo: TimeInterval, version: String, lastRun: String?, ranBefore: Bool) -> Bool {
+        guard installedAgo < 120 else { return false }
+        return lastRun.map { $0 != version } ?? ranBefore
+    }
+
     /// Starts the daily check. The first one waits half a minute, so it is never in the way of opening the app.
     func start(name: String) {
         guard timer == nil, Bundle.main.bundleIdentifier != nil, Bundle.main.bundleURL.pathExtension == "app" else { return }
         self.name = name
+        _ = Self.justUpdated   // before the version is noted
+        UserDefaults.standard.set(Self.installed, forKey: "studioNineLastVersion")
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.checkIfDue() }
         // Hourly, so a Mac that was asleep at the time catches up.
         let timer = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.checkIfDue() } }
@@ -350,4 +372,7 @@ struct StudioNineUpdateRows: View {
         }
     }
 }
+#else
+/// The App Store updates its own copies.
+enum StudioNineUpdate { static let justUpdated = false }
 #endif

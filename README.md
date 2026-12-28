@@ -42,7 +42,7 @@ Fader only steps in for apps you change. An app left at 100%, unmuted and with a
 
 Fader isn't notarized yet, so the first time, right-click Fader in Applications and choose **Open**.
 
-**Needs** macOS 14.2 Sonoma or later, on Apple silicon or Intel.
+**Needs** macOS 14.2 Sonoma or later, on Apple silicon (M1 or later).
 
 ## Permissions
 
