@@ -6,14 +6,14 @@
 
 Turn Safari down, boost a quiet call, mute Slack, give your music more bass, switch to your AirPods and skip a track, all from the menu bar.
 
-[![Build](https://github.com/Dharma-09/fader/actions/workflows/build.yml/badge.svg)](https://github.com/Dharma-09/fader/actions/workflows/build.yml)
+[![Build](https://github.com/getstudionine/fader/actions/workflows/build.yml/badge.svg)](https://github.com/getstudionine/fader/actions/workflows/build.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![macOS 14.2+](https://img.shields.io/badge/macOS-14.2%2B-black)
 ![Free](https://img.shields.io/badge/price-free-brightgreen)
 
 <img src="docs/fader-ui.gif" width="360" alt="Fader turning Safari down, boosting Music with more bass, unmuting Podcasts and switching to the speakers">
 
-[▶ Download the demo video](https://github.com/Dharma-09/fader/raw/main/docs/fader-ui.mp4) (MP4)
+[▶ Download the demo video](https://github.com/getstudionine/fader/raw/main/docs/fader-ui.mp4) (MP4)
 
 <img src="docs/fader-light.png" width="360" alt="Fader menu, light mode"> <img src="docs/fader-dark.png" width="360" alt="Fader menu, dark mode">
 
@@ -38,7 +38,7 @@ Fader only steps in for apps you change. An app left at 100%, unmuted and with a
 
 ## Install
 
-**Download:** get the `.dmg` from the [latest release](https://github.com/Dharma-09/fader/releases/latest) and drag Fader to Applications.
+**Download:** get the `.dmg` from the [latest release](https://github.com/getstudionine/fader/releases/latest) and drag Fader to Applications.
 
 Fader isn't notarized yet, so the first time, right-click Fader in Applications and choose **Open**.
 
@@ -68,7 +68,7 @@ The sound path (`FaderCore`) is plain Swift with no Apple frameworks, and is uni
 ## Build from source
 
 ```sh
-git clone https://github.com/Dharma-09/fader
+git clone https://github.com/getstudionine/fader
 cd fader
 swift test                # the sound path's tests
 ./scripts/build-app.sh    # dist/Fader.app and dist/Fader-<version>.dmg
@@ -94,4 +94,4 @@ Fader is free and open source under the [MIT licence](LICENSE). It's made by [st
 
 ## Star history
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Dharma-09/fader&type=Date)](https://star-history.com/#Dharma-09/fader&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=getstudionine/fader&type=Date)](https://star-history.com/#getstudionine/fader&Date)

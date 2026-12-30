@@ -25,7 +25,7 @@ final class StudioNineUpdate: ObservableObject {
 
     enum Step: Equatable { case idle, checking, current, working(String), failed(String) }
 
-    nonisolated static let repo = "Dharma-09/studionine"
+    nonisolated static let repo = "getstudionine/studionine"
     /// studio nine's Apple Developer team.
     nonisolated static let team = "53S8QM2998"
     private static let checksKey = "studioNineUpdateChecks", laterKey = "studioNineUpdateLater", lastKey = "studioNineUpdateChecked"
